@@ -1,7 +1,7 @@
 {
-    "version": "6.2.0",
+    "version": "6.2.1",
     "release_date": "2026-12-03",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.2.0: Nuevo modulo independiente 'Busqueda / Link x Link' (soporta .txt masivos de 4000+ canciones sin trabar la UI, modo Link directo, Buscar Artista, Buscar Artista+Cancion y Mixto aleatorio sin repetir por celular) + indicador visible de version y rama.",
+    "notes": "Edicion Oro 6.2.1: Rotacion interna automatica en Busqueda / Link x Link (cambia a otra cancion/busqueda aleatoria cada X minutos dentro de la fase de 60 min sin cerrar Spotify).",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

@@ -319,6 +319,10 @@ class OmniUSBCleanApp(ctk.CTk):
             width=190
         )
         self.cmb_disc_mode.pack(side="left")
+        ctk.CTkLabel(disc_row2, text="Rotar cada (min):", font=("Arial", 11)).pack(side="left", padx=(10, 4))
+        self.disc_rotate_entry = ctk.CTkEntry(disc_row2, width=48)
+        self.disc_rotate_entry.pack(side="left")
+        self.disc_rotate_entry.insert(0, "3.5")
 
         # --- PASO 4: CONTROLES MANUALES ---
         self.f_man = ctk.CTkFrame(left_panel, fg_color="#1E1E1E", corner_radius=8, border_color="#8B5CF6", border_width=1)
@@ -675,6 +679,7 @@ class OmniUSBCleanApp(ctk.CTk):
             if "discovery_file" in d and d["discovery_file"]: self.discovery_file = d["discovery_file"]
             if "discovery_mode" in d and hasattr(self, "discovery_mode_var"): self.discovery_mode_var.set(d["discovery_mode"])
             if "discovery_m" in d and hasattr(self, "discovery_m"): self.discovery_m.delete(0, "end"); self.discovery_m.insert(0, str(d["discovery_m"]))
+            if "discovery_rotate" in d and hasattr(self, "disc_rotate_entry"): self.disc_rotate_entry.delete(0, "end"); self.disc_rotate_entry.insert(0, str(d["discovery_rotate"]))
             if "yts_min" in d: self.yts_min.delete(0, "end"); self.yts_min.insert(0, str(d["yts_min"]))
             if "yts_max" in d: self.yts_max.delete(0, "end"); self.yts_max.insert(0, str(d["yts_max"]))
             if "yts_like" in d: self.chk_yts_like_var.set(d["yts_like"])
@@ -735,6 +740,7 @@ class OmniUSBCleanApp(ctk.CTk):
                 "discovery_file": getattr(self, "discovery_file", ""),
                 "discovery_mode": self.discovery_mode_var.get() if hasattr(self, "discovery_mode_var") else "Mixto (Aleatorio)",
                 "discovery_m": self.discovery_m.get() if hasattr(self, "discovery_m") else "0",
+                "discovery_rotate": self.disc_rotate_entry.get() if hasattr(self, "disc_rotate_entry") else "3.5",
                 "yts_min": self.yts_min.get(),
                 "yts_max": self.yts_max.get(),
                 "yts_like": self.chk_yts_like_var.get(),
@@ -1401,7 +1407,12 @@ class OmniUSBCleanApp(ctk.CTk):
                 self._reload_discovery_file(silent=True)
             if self.discovery_entries:
                 mode_key = self._get_discovery_mode_key()
-                self.injector.inject_spotify_discovery_batch(self.tunnel.active_devices, self.discovery_entries, mode=mode_key, drip_mode=drip)
+                try:
+                    rot_m = float(self.disc_rotate_entry.get())
+                except Exception:
+                    rot_m = 3.5
+                tot_m = max(1.0, discovery_s / 60.0)
+                self.injector.inject_spotify_discovery_batch(self.tunnel.active_devices, self.discovery_entries, mode=mode_key, drip_mode=drip, rotate_mins=rot_m, total_mins=tot_m)
 
         def fn_mix():
             import random
@@ -1950,7 +1961,11 @@ class OmniUSBCleanApp(ctk.CTk):
         self.injector.cancel_all()
         mode_key = self._get_discovery_mode_key()
         drip = self.drip_var.get()
-        self.injector.inject_spotify_discovery_batch(self.tunnel.active_devices, self.discovery_entries, mode=mode_key, drip_mode=drip)
+        try:
+            rot_m = float(self.disc_rotate_entry.get())
+        except Exception:
+            rot_m = 3.5
+        self.injector.inject_spotify_discovery_batch(self.tunnel.active_devices, self.discovery_entries, mode=mode_key, drip_mode=drip, rotate_mins=rot_m, total_mins=60)
 
 if __name__ == "__main__":
     app = OmniUSBCleanApp()

@@ -505,16 +505,19 @@ class MediaInjector:
                 pass
         return ""
 
-    def inject_spotify_discovery(self, serial, entry, mode="mixto", drip_delay=0):
-        """
-        Reproduce una canción de Spotify por:
-          - 'link': link directo
-          - 'artista': búsqueda orgánica por artista
-          - 'artista_cancion': búsqueda orgánica por artista + canción
-          - 'mixto': elige aleatoriamente entre los modos disponibles
-        """
+    def _pop_discovery_entry(self, entries):
+        if not hasattr(self, "_discovery_lock"):
+            self._discovery_lock = threading.Lock()
+        with self._discovery_lock:
+            if not hasattr(self, "_discovery_pool") or not self._discovery_pool:
+                self._discovery_pool = list(entries)
+                random.shuffle(self._discovery_pool)
+            return self._discovery_pool.pop()
+
+    def _play_discovery_entry(self, serial, token, entry, mode="mixto", is_first=True):
+        """Ejecuta una canción por Link o Búsqueda dentro de la sesión actual."""
         import re
-        if not entry:
+        if not entry or self._is_cancelled(serial, token):
             return
 
         available = []
@@ -524,7 +527,6 @@ class MediaInjector:
             available.append("artista")
         if entry.get("artist") and entry.get("title"):
             available.append("artista_cancion")
-
         if not available:
             return
 
@@ -533,16 +535,47 @@ class MediaInjector:
             chosen_mode = random.choice(available)
 
         if chosen_mode == "link":
+            safe_url = f"'{entry['url'].strip()}'"
             self.log(f"[{serial[-4:]}] 🔗 Discovery (Link): {entry.get('artist','')} - {entry.get('title','') or entry['url'][:40]}", "info")
-            self.inject_spotify(serial, entry["url"], drip_delay=drip_delay)
+            if is_first:
+                self.adb.run_command(["shell", "am", "force-stop", "com.spotify.music"], serial)
+                self._cleanup_apps(serial, keep_pkg="com.spotify.music")
+                time.sleep(2)
+                if self._is_cancelled(serial, token):
+                    return
+
+            self.adb.run_command(
+                ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_url, "com.spotify.music"],
+                serial
+            )
+            wait_open = 25 if is_first else 8
+            for i in range(wait_open):
+                if self._is_cancelled(serial, token):
+                    return
+                if i == 5:
+                    self.adb.run_command(
+                        ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_url, "com.spotify.music"],
+                        serial
+                    )
+                time.sleep(1)
+
+            pressed = False
+            for _ in range(2):
+                if self._is_cancelled(serial, token):
+                    return
+                if self._tap_green_play(serial):
+                    time.sleep(4)
+                    if self._is_playing(serial):
+                        self.log(f"[{serial[-4:]}] ✅ Link sonando correctamente.", "success")
+                        pressed = True
+                        break
+                else:
+                    time.sleep(2)
+            if not pressed and not self._is_cancelled(serial, token):
+                self.adb.run_command(["shell", "input", "keyevent", "126"], serial)
             return
 
         # --- MODO BÚSQUEDA ORGÁNICA EN SPOTIFY ---
-        self._mute_device(serial)
-        if drip_delay > 0:
-            time.sleep(drip_delay)
-
-        token = self._new_token(serial)
         main_artist = entry["artist"].split(",")[0].strip()
         if chosen_mode == "artista_cancion" and entry.get("title"):
             query = f"{main_artist} {entry['title'].strip()}"
@@ -553,20 +586,18 @@ class MediaInjector:
 
         self.log(f"[{serial[-4:]}] 🔍 Discovery ({mode_lbl}): Buscando '{query[:40]}'...", "info")
 
-        self.adb.run_command(["shell", "am", "force-stop", "com.spotify.music"], serial)
-        self._cleanup_apps(serial, keep_pkg="com.spotify.music")
-        time.sleep(2)
-        if self._is_cancelled(serial, token):
-            return
-
-        # Abrir Spotify
-        self.adb.run_command(["shell", "monkey", "-p", "com.spotify.music", "-c", "android.intent.category.LAUNCHER", "1"], serial)
-        for _ in range(10):
+        if is_first:
+            self.adb.run_command(["shell", "am", "force-stop", "com.spotify.music"], serial)
+            self._cleanup_apps(serial, keep_pkg="com.spotify.music")
+            time.sleep(2)
             if self._is_cancelled(serial, token):
                 return
-            time.sleep(1)
+            self.adb.run_command(["shell", "monkey", "-p", "com.spotify.music", "-c", "android.intent.category.LAUNCHER", "1"], serial)
+            for _ in range(10):
+                if self._is_cancelled(serial, token):
+                    return
+                time.sleep(1)
 
-        # Tamaño de pantalla
         w, h = 480, 854
         out_sz, _, _ = self.adb.run_command(["shell", "wm", "size"], serial)
         m_sz = re.search(r"(\d+)x(\d+)", out_sz or "")
@@ -582,11 +613,11 @@ class MediaInjector:
         else:
             tx, ty = int(w * 0.30), int(h * 0.94)
         self.adb.run_command(["shell", "input", "tap", str(tx), str(ty)], serial)
-        time.sleep(2.5)
+        time.sleep(2.0)
         if self._is_cancelled(serial, token):
             return
 
-        # 2. Tocar caja de búsqueda (y si abre pantalla de input, enfocar EditText)
+        # 2. Tocar caja de búsqueda
         xml_s = self._dump_xml_str(serial)
         m_box = re.search(r'(?:text|content-desc)="[^"]*(?:Qué quieres escuchar|What do you want to listen|Buscar|Search)[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_s, re.I)
         if m_box and int(m_box.group(2)) < int(h * 0.45):
@@ -597,14 +628,17 @@ class MediaInjector:
         self.adb.run_command(["shell", "input", "tap", str(bx), str(by)], serial)
         time.sleep(1.5)
 
-        # Verificar si hay EditText y enfocarlo
         xml_inp = self._dump_xml_str(serial)
         m_ed = re.search(r'class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_inp)
         if m_ed:
             ex = (int(m_ed.group(1)) + int(m_ed.group(3))) // 2
             ey = (int(m_ed.group(2)) + int(m_ed.group(4))) // 2
             self.adb.run_command(["shell", "input", "tap", str(ex), str(ey)], serial)
-            time.sleep(0.8)
+            time.sleep(0.6)
+            # Limpiar texto previo si ya había una búsqueda anterior
+            if not is_first:
+                self.adb.run_command(["shell", "input", "keyevent", "123"], serial)
+                self.adb.run_command(["shell", "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do input keyevent 67; done"], serial)
 
         if self._is_cancelled(serial, token):
             return
@@ -620,9 +654,8 @@ class MediaInjector:
         if self._is_cancelled(serial, token):
             return
 
-        # 4. Tocar primer resultado relevante (por debajo de la barra de búsqueda)
+        # 4. Tocar primer resultado relevante
         xml_res = self._dump_xml_str(serial)
-        # Buscar nodos con title_text o primer clickable en zona de resultados
         candidates = re.findall(r'resource-id="com\.spotify\.music:id/title_text"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_res)
         tapped_res = False
         for x1, y1, x2, y2 in candidates:
@@ -639,49 +672,77 @@ class MediaInjector:
         if self._is_cancelled(serial, token):
             return
 
-        # 5. Si entramos a perfil de artista/álbum o no está sonando aún, pulsar Play verde
         if not self._is_playing(serial):
             self._tap_green_play(serial)
             time.sleep(4.0)
-
         if not self._is_playing(serial):
             self.adb.run_command(["shell", "input", "keyevent", "126"], serial)
 
-        # Esperar anuncios / reproducción
-        self.log(f"[{serial[-4:]}] ⏳ Esperando 45s (verificación de reproducción)...", "info")
-        for _ in range(45):
-            if self._is_cancelled(serial, token):
-                return
-            time.sleep(1)
+    def inject_spotify_discovery(self, serial, entries, mode="mixto", drip_delay=0, rotate_mins=0, total_mins=60):
+        """
+        Reproduce canciones de Spotify desde la base masiva con rotación interna opcional.
+        """
+        self._mute_device(serial)
+        if drip_delay > 0:
+            time.sleep(drip_delay)
 
-        if not self._is_cancelled(serial, token):
-            if self._is_playing(serial):
-                self.log(f"[{serial[-4:]}] ✅ Discovery ({mode_lbl}) SONANDO CORRECTAMENTE", "success")
-            else:
-                self.log(f"[{serial[-4:]}] ⚠️ No detecté audio — intentando Play/Next", "warn")
-                self.adb.run_command(["shell", "input", "keyevent", "126"], serial)
+        token = self._new_token(serial)
+        if self._is_cancelled(serial, token):
+            return
 
-    def inject_spotify_discovery_batch(self, devices, entries, mode="mixto", drip_mode="rápido"):
+        # Compatibilidad si pasan 1 dict en vez de lista
+        entry_list = entries if isinstance(entries, list) else [entries]
+        if not entry_list:
+            return
+
+        first_entry = self._pop_discovery_entry(entry_list)
+        self._play_discovery_entry(serial, token, first_entry, mode=mode, is_first=True)
+
+        if self._is_cancelled(serial, token):
+            return
+
+        if rotate_mins and float(rotate_mins) > 0:
+            total_sec = max(60, int(float(total_mins) * 60))
+            rot_base = max(45, int(float(rotate_mins) * 60))
+            elapsed = 0
+            self.log(f"[{serial[-4:]}] 🔁 Rotación activa: cambiará de canción cada ~{rotate_mins} min durante {total_mins} min.", "info")
+            while elapsed < total_sec and not self._is_cancelled(serial, token):
+                wait_now = max(45, rot_base + random.randint(-15, 20))
+                for _ in range(wait_now):
+                    if self._is_cancelled(serial, token) or elapsed >= total_sec:
+                        return
+                    time.sleep(1)
+                    elapsed += 1
+                if elapsed >= total_sec or self._is_cancelled(serial, token):
+                    return
+                next_entry = self._pop_discovery_entry(entry_list)
+                self._play_discovery_entry(serial, token, next_entry, mode=mode, is_first=False)
+        else:
+            self.log(f"[{serial[-4:]}] ⏳ Esperando 45s (verificación de reproducción)...", "info")
+            for _ in range(45):
+                if self._is_cancelled(serial, token):
+                    return
+                time.sleep(1)
+            if not self._is_cancelled(serial, token):
+                if self._is_playing(serial):
+                    self.log(f"[{serial[-4:]}] ✅ Discovery SONANDO CORRECTAMENTE", "success")
+                else:
+                    self.log(f"[{serial[-4:]}] ⚠️ No detecté audio — intentando Play", "warn")
+                    self.adb.run_command(["shell", "input", "keyevent", "126"], serial)
+
+    def inject_spotify_discovery_batch(self, devices, entries, mode="mixto", drip_mode="rápido", rotate_mins=0, total_mins=60):
         """
         Reparte canciones distintas al azar (sin repetir hasta dar la vuelta)
-        entre todos los dispositivos activos.
+        entre todos los dispositivos activos, con rotación interna configurable.
         """
         if not devices or not entries:
             self.log("⚠️ No hay dispositivos activos o lista Discovery vacía", "warn")
             return
 
-        if not hasattr(self, "_discovery_pool") or not self._discovery_pool:
-            self._discovery_pool = list(entries)
-            random.shuffle(self._discovery_pool)
-
-        self.log(f"🔍 Inyectando Discovery ({mode}) en {len(devices)} dispositivo(s) desde base de {len(entries)} canciones...", "info")
+        rot_txt = f" | Rotación cada {rotate_mins}m" if rotate_mins and float(rotate_mins) > 0 else ""
+        self.log(f"🔍 Inyectando Discovery ({mode}) en {len(devices)} dispositivo(s) desde base de {len(entries)} canciones{rot_txt}...", "info")
 
         for i, dev in enumerate(devices):
-            if not self._discovery_pool:
-                self._discovery_pool = list(entries)
-                random.shuffle(self._discovery_pool)
-            entry = self._discovery_pool.pop()
-
             delay = 0
             if drip_mode == "rápido" and i > 0:
                 delay = i * random.randint(3, 8)
@@ -692,7 +753,7 @@ class MediaInjector:
 
             threading.Thread(
                 target=self.inject_spotify_discovery,
-                args=(dev["serial"], entry, mode, delay),
+                args=(dev["serial"], entries, mode, delay, rotate_mins, total_mins),
                 daemon=True
             ).start()
 

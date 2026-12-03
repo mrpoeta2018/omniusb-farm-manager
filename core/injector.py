@@ -617,14 +617,19 @@ class MediaInjector:
         if self._is_cancelled(serial, token):
             return
 
-        # 2. Tocar caja de búsqueda
+        # 2. Tocar caja de búsqueda (priorizar resource-id universal browse_search_bar_container)
         xml_s = self._dump_xml_str(serial)
-        m_box = re.search(r'(?:text|content-desc)="[^"]*(?:Qué quieres escuchar|What do you want to listen|Buscar|Search)[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_s, re.I)
-        if m_box and int(m_box.group(2)) < int(h * 0.45):
-            bx = (int(m_box.group(1)) + int(m_box.group(3))) // 2
-            by = (int(m_box.group(2)) + int(m_box.group(4))) // 2
+        m_bar = re.search(r'resource-id="com\.spotify\.music:id/browse_search_bar_container"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_s)
+        if m_bar:
+            bx = (int(m_bar.group(1)) + int(m_bar.group(3))) // 2
+            by = (int(m_bar.group(2)) + int(m_bar.group(4))) // 2
         else:
-            bx, by = int(w * 0.50), int(h * 0.14)
+            m_box = re.search(r'(?:text|content-desc)="[^"]*(?:Qué querés escuchar|Qué quieres escuchar|What do you want to listen|Buscar algo para escuchar)[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_s, re.I)
+            if m_box and int(m_box.group(2)) < int(h * 0.45):
+                bx = (int(m_box.group(1)) + int(m_box.group(3))) // 2
+                by = (int(m_box.group(2)) + int(m_box.group(4))) // 2
+            else:
+                bx, by = int(w * 0.50), int(h * 0.21)
         self.adb.run_command(["shell", "input", "tap", str(bx), str(by)], serial)
         time.sleep(2.0)
 
@@ -654,9 +659,9 @@ class MediaInjector:
         if self._is_cancelled(serial, token):
             return
 
-        # 4. Tocar primer resultado relevante
+        # 4. Tocar primer resultado relevante (id="title" o id="title_text")
         xml_res = self._dump_xml_str(serial)
-        candidates = re.findall(r'resource-id="com\.spotify\.music:id/title_text"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_res)
+        candidates = re.findall(r'resource-id="com\.spotify\.music:id/(?:title|title_text)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_res)
         tapped_res = False
         for x1, y1, x2, y2 in candidates:
             cy = (int(y1) + int(y2)) // 2

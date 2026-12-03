@@ -780,6 +780,14 @@ class OmniUSBCleanApp(ctk.CTk):
             self.scanned_devices = devices
             self.after(0, self._render_devices, devices)
             self.log_msg(f"Paso 1 Completado: {len(devices)} conectados. Avanzá al Paso 2.", "success")
+            def _quiet_all():
+                for d in devices:
+                    try:
+                        self.injector._mute_device(d["serial"])
+                    except Exception:
+                        pass
+            if devices:
+                threading.Thread(target=_quiet_all, daemon=True).start()
         threading.Thread(target=_do_scan, daemon=True).start()
 
     def _render_devices(self, devices):

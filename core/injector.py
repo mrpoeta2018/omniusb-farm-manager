@@ -76,7 +76,17 @@ class MediaInjector:
         try:
             # Solo usamos el comando silencioso de Android. 
             # Eliminamos los keyevent 25 (botones físicos) para que la barra no tape la pantalla.
-            self.adb.run_command(["shell", "media_session", "volume", "0"], serial)
+            silence_cmd = (
+                "cmd media_session volume --stream 3 --set 0; "
+                "cmd media_session volume --stream 5 --set 0; "
+                "cmd media_session volume --stream 2 --set 0; "
+                "cmd media_session volume --stream 1 --set 0; "
+                "settings put secure charging_sounds_enabled 0; "
+                "settings put system sound_effects_enabled 0; "
+                "settings put system dtmf_tone 0; "
+                "cmd notification set_dnd on"
+            )
+            self.adb.run_command(["shell", silence_cmd], serial)
         except:
             pass
 

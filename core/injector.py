@@ -458,6 +458,244 @@ class MediaInjector:
                 self.log(f"[{serial[-4:]}] ⚠️ No detecté audio — Adelantando canción (87)", "warn")
                 self.adb.run_command(["shell", "input", "keyevent", "87"], serial)
 
+    @staticmethod
+    def load_discovery_entries(file_path):
+        """
+        Lee un .txt masivo (4000+ líneas) sin cargar la UI.
+        Soporta:
+          - <url> | <artista> | <cancion>
+          - <url>
+          - <artista - cancion> o texto libre
+        """
+        entries = []
+        if not file_path or not os.path.exists(file_path):
+            return entries
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "|" in line:
+                    parts = [p.strip() for p in line.split("|")]
+                    url = parts[0] if len(parts) > 0 and parts[0].startswith("http") else ""
+                    artist = parts[1] if len(parts) > 1 else ""
+                    title = parts[2] if len(parts) > 2 else ""
+                    entries.append({"url": url, "artist": artist, "title": title, "raw": line})
+                elif line.startswith("http"):
+                    entries.append({"url": line, "artist": "", "title": "", "raw": line})
+                elif " - " in line:
+                    a, t = line.split(" - ", 1)
+                    entries.append({"url": "", "artist": a.strip(), "title": t.strip(), "raw": line})
+                else:
+                    entries.append({"url": "", "artist": line, "title": "", "raw": line})
+        return entries
+
+    def _dump_xml_str(self, serial, remote="/sdcard/ui_disc.xml"):
+        import tempfile
+        self.adb.run_command(["shell", "uiautomator", "dump", remote], serial)
+        tpath = os.path.join(tempfile.gettempdir(), f"ui_disc_{serial}.xml")
+        self.adb.run_command(["pull", remote, tpath], serial)
+        if os.path.exists(tpath):
+            try:
+                with open(tpath, "r", encoding="utf-8", errors="ignore") as f:
+                    data = f.read()
+                os.remove(tpath)
+                return data
+            except Exception:
+                pass
+        return ""
+
+    def inject_spotify_discovery(self, serial, entry, mode="mixto", drip_delay=0):
+        """
+        Reproduce una canción de Spotify por:
+          - 'link': link directo
+          - 'artista': búsqueda orgánica por artista
+          - 'artista_cancion': búsqueda orgánica por artista + canción
+          - 'mixto': elige aleatoriamente entre los modos disponibles
+        """
+        import re
+        if not entry:
+            return
+
+        available = []
+        if entry.get("url"):
+            available.append("link")
+        if entry.get("artist"):
+            available.append("artista")
+        if entry.get("artist") and entry.get("title"):
+            available.append("artista_cancion")
+
+        if not available:
+            return
+
+        chosen_mode = mode
+        if chosen_mode == "mixto" or chosen_mode not in available:
+            chosen_mode = random.choice(available)
+
+        if chosen_mode == "link":
+            self.log(f"[{serial[-4:]}] 🔗 Discovery (Link): {entry.get('artist','')} - {entry.get('title','') or entry['url'][:40]}", "info")
+            self.inject_spotify(serial, entry["url"], drip_delay=drip_delay)
+            return
+
+        # --- MODO BÚSQUEDA ORGÁNICA EN SPOTIFY ---
+        self._mute_device(serial)
+        if drip_delay > 0:
+            time.sleep(drip_delay)
+
+        token = self._new_token(serial)
+        main_artist = entry["artist"].split(",")[0].strip()
+        if chosen_mode == "artista_cancion" and entry.get("title"):
+            query = f"{main_artist} {entry['title'].strip()}"
+            mode_lbl = "Artista+Canción"
+        else:
+            query = main_artist
+            mode_lbl = "Artista"
+
+        self.log(f"[{serial[-4:]}] 🔍 Discovery ({mode_lbl}): Buscando '{query[:40]}'...", "info")
+
+        self.adb.run_command(["shell", "am", "force-stop", "com.spotify.music"], serial)
+        self._cleanup_apps(serial, keep_pkg="com.spotify.music")
+        time.sleep(2)
+        if self._is_cancelled(serial, token):
+            return
+
+        # Abrir Spotify
+        self.adb.run_command(["shell", "monkey", "-p", "com.spotify.music", "-c", "android.intent.category.LAUNCHER", "1"], serial)
+        for _ in range(10):
+            if self._is_cancelled(serial, token):
+                return
+            time.sleep(1)
+
+        # Tamaño de pantalla
+        w, h = 480, 854
+        out_sz, _, _ = self.adb.run_command(["shell", "wm", "size"], serial)
+        m_sz = re.search(r"(\d+)x(\d+)", out_sz or "")
+        if m_sz:
+            w, h = int(m_sz.group(1)), int(m_sz.group(2))
+
+        # 1. Tocar pestaña Buscar
+        xml_home = self._dump_xml_str(serial)
+        m_tab = re.search(r'content-desc="[^"]*(?:Buscar|Search)[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_home, re.I)
+        if m_tab:
+            tx = (int(m_tab.group(1)) + int(m_tab.group(3))) // 2
+            ty = (int(m_tab.group(2)) + int(m_tab.group(4))) // 2
+        else:
+            tx, ty = int(w * 0.30), int(h * 0.94)
+        self.adb.run_command(["shell", "input", "tap", str(tx), str(ty)], serial)
+        time.sleep(2.5)
+        if self._is_cancelled(serial, token):
+            return
+
+        # 2. Tocar caja de búsqueda (y si abre pantalla de input, enfocar EditText)
+        xml_s = self._dump_xml_str(serial)
+        m_box = re.search(r'(?:text|content-desc)="[^"]*(?:Qué quieres escuchar|What do you want to listen|Buscar|Search)[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_s, re.I)
+        if m_box and int(m_box.group(2)) < int(h * 0.45):
+            bx = (int(m_box.group(1)) + int(m_box.group(3))) // 2
+            by = (int(m_box.group(2)) + int(m_box.group(4))) // 2
+        else:
+            bx, by = int(w * 0.50), int(h * 0.14)
+        self.adb.run_command(["shell", "input", "tap", str(bx), str(by)], serial)
+        time.sleep(1.5)
+
+        # Verificar si hay EditText y enfocarlo
+        xml_inp = self._dump_xml_str(serial)
+        m_ed = re.search(r'class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_inp)
+        if m_ed:
+            ex = (int(m_ed.group(1)) + int(m_ed.group(3))) // 2
+            ey = (int(m_ed.group(2)) + int(m_ed.group(4))) // 2
+            self.adb.run_command(["shell", "input", "tap", str(ex), str(ey)], serial)
+            time.sleep(0.8)
+
+        if self._is_cancelled(serial, token):
+            return
+
+        # 3. Escribir búsqueda y presionar Enter
+        safe_q = self._clean_text_for_adb(query)
+        if safe_q:
+            self.adb.run_command(["shell", "input", "text", safe_q], serial)
+            time.sleep(1.0)
+            self.adb.run_command(["shell", "input", "keyevent", "66"], serial)
+            time.sleep(4.0)
+
+        if self._is_cancelled(serial, token):
+            return
+
+        # 4. Tocar primer resultado relevante (por debajo de la barra de búsqueda)
+        xml_res = self._dump_xml_str(serial)
+        # Buscar nodos con title_text o primer clickable en zona de resultados
+        candidates = re.findall(r'resource-id="com\.spotify\.music:id/title_text"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_res)
+        tapped_res = False
+        for x1, y1, x2, y2 in candidates:
+            cy = (int(y1) + int(y2)) // 2
+            if int(h * 0.22) < cy < int(h * 0.75):
+                cx = (int(x1) + int(x2)) // 2
+                self.adb.run_command(["shell", "input", "tap", str(cx), str(cy)], serial)
+                tapped_res = True
+                break
+        if not tapped_res:
+            self.adb.run_command(["shell", "input", "tap", str(int(w * 0.45)), str(int(h * 0.34))], serial)
+
+        time.sleep(4.0)
+        if self._is_cancelled(serial, token):
+            return
+
+        # 5. Si entramos a perfil de artista/álbum o no está sonando aún, pulsar Play verde
+        if not self._is_playing(serial):
+            self._tap_green_play(serial)
+            time.sleep(4.0)
+
+        if not self._is_playing(serial):
+            self.adb.run_command(["shell", "input", "keyevent", "126"], serial)
+
+        # Esperar anuncios / reproducción
+        self.log(f"[{serial[-4:]}] ⏳ Esperando 45s (verificación de reproducción)...", "info")
+        for _ in range(45):
+            if self._is_cancelled(serial, token):
+                return
+            time.sleep(1)
+
+        if not self._is_cancelled(serial, token):
+            if self._is_playing(serial):
+                self.log(f"[{serial[-4:]}] ✅ Discovery ({mode_lbl}) SONANDO CORRECTAMENTE", "success")
+            else:
+                self.log(f"[{serial[-4:]}] ⚠️ No detecté audio — intentando Play/Next", "warn")
+                self.adb.run_command(["shell", "input", "keyevent", "126"], serial)
+
+    def inject_spotify_discovery_batch(self, devices, entries, mode="mixto", drip_mode="rápido"):
+        """
+        Reparte canciones distintas al azar (sin repetir hasta dar la vuelta)
+        entre todos los dispositivos activos.
+        """
+        if not devices or not entries:
+            self.log("⚠️ No hay dispositivos activos o lista Discovery vacía", "warn")
+            return
+
+        if not hasattr(self, "_discovery_pool") or not self._discovery_pool:
+            self._discovery_pool = list(entries)
+            random.shuffle(self._discovery_pool)
+
+        self.log(f"🔍 Inyectando Discovery ({mode}) en {len(devices)} dispositivo(s) desde base de {len(entries)} canciones...", "info")
+
+        for i, dev in enumerate(devices):
+            if not self._discovery_pool:
+                self._discovery_pool = list(entries)
+                random.shuffle(self._discovery_pool)
+            entry = self._discovery_pool.pop()
+
+            delay = 0
+            if drip_mode == "rápido" and i > 0:
+                delay = i * random.randint(3, 8)
+            elif drip_mode == "lento" and i > 0:
+                delay = i * random.randint(15, 30)
+            elif i > 0:
+                delay = i * 1.5
+
+            threading.Thread(
+                target=self.inject_spotify_discovery,
+                args=(dev["serial"], entry, mode, delay),
+                daemon=True
+            ).start()
+
     def inject_spotify_batch(self, devices, urls, drip_mode="rápido"):
         """
         Inyecta Spotify en todos los devices activos.

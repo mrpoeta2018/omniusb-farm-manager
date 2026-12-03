@@ -1,7 +1,7 @@
 {
-    "version": "6.1.5",
-    "release_date": "2026-10-21",
+    "version": "6.2.0",
+    "release_date": "2026-12-03",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.1.5: Motor de Chat Inteligente para Starvios (Live Web Streams) con banco de frases gaming/apoyo y personalizadas, intervalo humano configurable (default 5m con micro-variacion natural), autocierre de teclado y recoleccion pasiva de diamantes.",
+    "notes": "Edicion Oro 6.2.0: Nuevo modulo independiente 'Busqueda / Link x Link' (soporta .txt masivos de 4000+ canciones sin trabar la UI, modo Link directo, Buscar Artista, Buscar Artista+Cancion y Mixto aleatorio sin repetir por celular) + indicador visible de version y rama.",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

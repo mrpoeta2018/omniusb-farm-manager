@@ -1,7 +1,7 @@
 {
-    "version": "6.2.1",
+    "version": "6.2.2",
     "release_date": "2026-12-03",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.2.1: Rotacion interna automatica en Busqueda / Link x Link (cambia a otra cancion/busqueda aleatoria cada X minutos dentro de la fase de 60 min sin cerrar Spotify).",
+    "notes": "Edicion Oro 6.2.2: Tiempos mas pacientes y seguros en Spotify Discovery (35s carga inicial de link, 15s en rotacion, 6s en resultados de busqueda y 3 reintentos de Play).",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

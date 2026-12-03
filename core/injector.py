@@ -410,7 +410,7 @@ class MediaInjector:
             if self._is_cancelled(serial, token):
                 self.log(f"[{serial[-4:]}] ⛔ Cancelado durante espera inicial", "warn")
                 return
-            if i == 5:
+            if (is_first and i == 8) or (not is_first and i == 5):
                 self.adb.run_command(
                     ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_url, "com.spotify.music"],
                     serial
@@ -548,7 +548,7 @@ class MediaInjector:
                 ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_url, "com.spotify.music"],
                 serial
             )
-            wait_open = 25 if is_first else 8
+            wait_open = 35 if is_first else 15
             for i in range(wait_open):
                 if self._is_cancelled(serial, token):
                     return
@@ -560,7 +560,7 @@ class MediaInjector:
                 time.sleep(1)
 
             pressed = False
-            for _ in range(2):
+            for _ in range(3):
                 if self._is_cancelled(serial, token):
                     return
                 if self._tap_green_play(serial):
@@ -570,7 +570,7 @@ class MediaInjector:
                         pressed = True
                         break
                 else:
-                    time.sleep(2)
+                    time.sleep(3)
             if not pressed and not self._is_cancelled(serial, token):
                 self.adb.run_command(["shell", "input", "keyevent", "126"], serial)
             return
@@ -593,7 +593,7 @@ class MediaInjector:
             if self._is_cancelled(serial, token):
                 return
             self.adb.run_command(["shell", "monkey", "-p", "com.spotify.music", "-c", "android.intent.category.LAUNCHER", "1"], serial)
-            for _ in range(10):
+            for _ in range(14):
                 if self._is_cancelled(serial, token):
                     return
                 time.sleep(1)
@@ -613,7 +613,7 @@ class MediaInjector:
         else:
             tx, ty = int(w * 0.30), int(h * 0.94)
         self.adb.run_command(["shell", "input", "tap", str(tx), str(ty)], serial)
-        time.sleep(2.0)
+        time.sleep(3.0)
         if self._is_cancelled(serial, token):
             return
 
@@ -626,7 +626,7 @@ class MediaInjector:
         else:
             bx, by = int(w * 0.50), int(h * 0.14)
         self.adb.run_command(["shell", "input", "tap", str(bx), str(by)], serial)
-        time.sleep(1.5)
+        time.sleep(2.0)
 
         xml_inp = self._dump_xml_str(serial)
         m_ed = re.search(r'class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml_inp)
@@ -649,7 +649,7 @@ class MediaInjector:
             self.adb.run_command(["shell", "input", "text", safe_q], serial)
             time.sleep(1.0)
             self.adb.run_command(["shell", "input", "keyevent", "66"], serial)
-            time.sleep(4.0)
+            time.sleep(6.0)
 
         if self._is_cancelled(serial, token):
             return
@@ -668,7 +668,7 @@ class MediaInjector:
         if not tapped_res:
             self.adb.run_command(["shell", "input", "tap", str(int(w * 0.45)), str(int(h * 0.34))], serial)
 
-        time.sleep(4.0)
+        time.sleep(5.0)
         if self._is_cancelled(serial, token):
             return
 

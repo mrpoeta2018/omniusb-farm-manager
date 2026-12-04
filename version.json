@@ -1,7 +1,7 @@
 {
-    "version": "6.2.4",
-    "release_date": "2026-12-03",
+    "version": "6.3.0",
+    "release_date": "2026-12-04",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.2.4: Silencio total automatico en celulares (multimedia, notificaciones, timbre, sistema, sonidos de carga/USB y Modo No Molestar) al escanear y durante la rotacion sin mostrar barras ni afectar la reproduccion.",
+    "notes": "Edicion Oro 6.3.0: Nuevo sector independiente 'YT MUSIC LINK x LINK' (3,923 canciones listas de dream2027 + mr-poetaV-S-D) con rotacion automatica cada X min, salto de popups/anuncios y temporizador propio en Piloto Automatico.",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

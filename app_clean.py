@@ -63,6 +63,8 @@ class OmniUSBCleanApp(ctk.CTk):
         self.config_file = "config_clean.json"
         self.discovery_file = os.path.join("listas", "TODAS_MAESTRO_UNIFICADO.txt")
         self.discovery_entries = []
+        self.ytm_disc_file = os.path.join("listas", "TODAS_YTM_MAESTRO_UNIFICADO.txt")
+        self.ytm_disc_entries = []
         
         # Estado de Bloqueos
         self.manual_btns = []
@@ -324,6 +326,25 @@ class OmniUSBCleanApp(ctk.CTk):
         self.disc_rotate_entry.pack(side="left")
         self.disc_rotate_entry.insert(0, "3.5")
 
+        # --- MÓDULO INDEPENDIENTE: YT MUSIC LINK x LINK (MASIVO) ---
+        f_ytm_disc = ctk.CTkFrame(left_panel, fg_color="#1E1E1E", corner_radius=8, border_color="#A855F7", border_width=1)
+        f_ytm_disc.pack(fill="x", pady=(0, 10))
+        ctk.CTkLabel(f_ytm_disc, text="🟣 YT MUSIC LINK x LINK (3900+ Canciones)", font=("Arial", 13, "bold"), text_color="#C084FC").pack(pady=(8, 2))
+        ctk.CTkLabel(f_ytm_disc, text="💡 Abre links directos de music.youtube.com al azar por celular y rota cada X min.", font=("Arial", 10), text_color="#94A3B8").pack()
+
+        ytm_d_row1 = ctk.CTkFrame(f_ytm_disc, fg_color="transparent")
+        ytm_d_row1.pack(fill="x", padx=10, pady=(6, 4))
+        ctk.CTkButton(ytm_d_row1, text="📂 Cargar .txt", fg_color="#7E22CE", hover_color="#6B21A8", width=120, command=self.action_load_ytm_disc_txt).pack(side="left", padx=(0, 8))
+        self.lbl_ytm_disc_status = ctk.CTkLabel(ytm_d_row1, text="Sin archivo cargado", font=("Arial", 11, "bold"), text_color="#FBBF24")
+        self.lbl_ytm_disc_status.pack(side="left", fill="x", expand=True)
+
+        ytm_d_row2 = ctk.CTkFrame(f_ytm_disc, fg_color="transparent")
+        ytm_d_row2.pack(fill="x", padx=10, pady=(2, 8))
+        ctk.CTkLabel(ytm_d_row2, text="Rotar cada (min):", font=("Arial", 11)).pack(side="left", padx=(0, 6))
+        self.ytm_disc_rotate_entry = ctk.CTkEntry(ytm_d_row2, width=48)
+        self.ytm_disc_rotate_entry.pack(side="left")
+        self.ytm_disc_rotate_entry.insert(0, "3.5")
+
         # --- PASO 4: CONTROLES MANUALES ---
         self.f_man = ctk.CTkFrame(left_panel, fg_color="#1E1E1E", corner_radius=8, border_color="#8B5CF6", border_width=1)
         self.f_man.pack(fill="x", pady=(0, 10))
@@ -363,11 +384,13 @@ class OmniUSBCleanApp(ctk.CTk):
         
         btn_disc = ctk.CTkButton(list_btn_f, text="🔍 Búsqueda / Link x Link", fg_color="#0891B2", hover_color="#0E7490", command=self.action_manual_discovery)
         btn_disc.pack(side="top", fill="x", pady=3)
+        btn_ytm_disc = ctk.CTkButton(list_btn_f, text="🟣 YT Music Link x Link", fg_color="#7E22CE", hover_color="#6B21A8", command=self.action_manual_ytm_discovery)
+        btn_ytm_disc.pack(side="top", fill="x", pady=3)
 
         btn_clone = ctk.CTkButton(list_btn_f, text="🧬 Clonar SP", fg_color="#047857", command=self.action_manual_clone)
         btn_clone.pack(side="top", fill="x", pady=3)
         
-        self.manual_btns.extend([btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8, btn_disc, btn_clone])
+        self.manual_btns.extend([btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8, btn_disc, btn_ytm_disc, btn_clone])
         
         ctrl_f = ctk.CTkFrame(self.f_man, fg_color="transparent")
         ctrl_f.pack(fill="x", padx=10, pady=10)
@@ -420,6 +443,7 @@ class OmniUSBCleanApp(ctk.CTk):
         self.mix_m = _make_timer_row(timers_f, "🌪️ MODO MIX")
         self.singles_m = _make_timer_row(timers_f, "⏱️ Canción Suelta")
         self.discovery_m = _make_timer_row(timers_f, "🔍 Búsqueda / Link")
+        self.ytm_disc_m = _make_timer_row(timers_f, "🟣 YT Music Link")
         
         # Opciones de Shorts
         shorts_opt_f = ctk.CTkFrame(self.f_auto, fg_color="transparent")
@@ -680,6 +704,9 @@ class OmniUSBCleanApp(ctk.CTk):
             if "discovery_mode" in d and hasattr(self, "discovery_mode_var"): self.discovery_mode_var.set(d["discovery_mode"])
             if "discovery_m" in d and hasattr(self, "discovery_m"): self.discovery_m.delete(0, "end"); self.discovery_m.insert(0, str(d["discovery_m"]))
             if "discovery_rotate" in d and hasattr(self, "disc_rotate_entry"): self.disc_rotate_entry.delete(0, "end"); self.disc_rotate_entry.insert(0, str(d["discovery_rotate"]))
+            if "ytm_disc_file" in d and d["ytm_disc_file"]: self.ytm_disc_file = d["ytm_disc_file"]
+            if "ytm_disc_rotate" in d and hasattr(self, "ytm_disc_rotate_entry"): self.ytm_disc_rotate_entry.delete(0, "end"); self.ytm_disc_rotate_entry.insert(0, str(d["ytm_disc_rotate"]))
+            if "ytm_disc_m" in d and hasattr(self, "ytm_disc_m"): self.ytm_disc_m.delete(0, "end"); self.ytm_disc_m.insert(0, str(d["ytm_disc_m"]))
             if "yts_min" in d: self.yts_min.delete(0, "end"); self.yts_min.insert(0, str(d["yts_min"]))
             if "yts_max" in d: self.yts_max.delete(0, "end"); self.yts_max.insert(0, str(d["yts_max"]))
             if "yts_like" in d: self.chk_yts_like_var.set(d["yts_like"])
@@ -693,6 +720,7 @@ class OmniUSBCleanApp(ctk.CTk):
             if "autorepair" in d: self.chk_autorepair_var.set(d["autorepair"])
         except: pass
         self._reload_discovery_file(silent=True)
+        self._reload_ytm_disc_file(silent=True)
 
     def _save_config(self):
         try:
@@ -741,6 +769,9 @@ class OmniUSBCleanApp(ctk.CTk):
                 "discovery_mode": self.discovery_mode_var.get() if hasattr(self, "discovery_mode_var") else "Mixto (Aleatorio)",
                 "discovery_m": self.discovery_m.get() if hasattr(self, "discovery_m") else "0",
                 "discovery_rotate": self.disc_rotate_entry.get() if hasattr(self, "disc_rotate_entry") else "3.5",
+                "ytm_disc_file": getattr(self, "ytm_disc_file", ""),
+                "ytm_disc_rotate": self.ytm_disc_rotate_entry.get() if hasattr(self, "ytm_disc_rotate_entry") else "3.5",
+                "ytm_disc_m": self.ytm_disc_m.get() if hasattr(self, "ytm_disc_m") else "0",
                 "yts_min": self.yts_min.get(),
                 "yts_max": self.yts_max.get(),
                 "yts_like": self.chk_yts_like_var.get(),
@@ -1317,6 +1348,7 @@ class OmniUSBCleanApp(ctk.CTk):
             mix_s = int(float(self.mix_m.get()) * 60)
             singles_s = int(float(self.singles_m.get()) * 60)
             discovery_s = int(float(self.discovery_m.get()) * 60) if hasattr(self, "discovery_m") else 0
+            ytm_disc_s = int(float(self.ytm_disc_m.get()) * 60) if hasattr(self, "ytm_disc_m") else 0
         except ValueError:
             messagebox.showerror("Error", "Los minutos deben ser números (ej: 30 o 45.5)")
             return
@@ -1422,6 +1454,17 @@ class OmniUSBCleanApp(ctk.CTk):
                 tot_m = max(1.0, discovery_s / 60.0)
                 self.injector.inject_spotify_discovery_batch(self.tunnel.active_devices, self.discovery_entries, mode=mode_key, drip_mode=drip, rotate_mins=rot_m, total_mins=tot_m)
 
+        def fn_ytm_disc():
+            if not self.ytm_disc_entries:
+                self._reload_ytm_disc_file(silent=True)
+            if self.ytm_disc_entries:
+                try:
+                    rot_m = float(self.ytm_disc_rotate_entry.get())
+                except Exception:
+                    rot_m = 3.5
+                tot_m = max(1.0, ytm_disc_s / 60.0)
+                self.injector.inject_ytm_discovery_batch(self.tunnel.active_devices, self.ytm_disc_entries, drip_mode=drip, rotate_mins=rot_m, total_mins=tot_m)
+
         def fn_mix():
             import random
             urls_yt = parse_urls(self.txt_yt)
@@ -1474,6 +1517,7 @@ class OmniUSBCleanApp(ctk.CTk):
         if yts_s > 0 and parse_urls(self.txt_yts): phases.append(("YT Shorts", yts_s, fn_yts))
         if mix_s > 0 and (parse_urls(self.txt_yt) or parse_urls(self.txt_ym) or parse_urls(self.txt_yts)): phases.append(("Modo MIX", mix_s, fn_mix))
         if discovery_s > 0 and self.discovery_entries: phases.append(("Búsqueda / Link", discovery_s, fn_discovery))
+        if ytm_disc_s > 0 and self.ytm_disc_entries: phases.append(("YT Music Link", ytm_disc_s, fn_ytm_disc))
 
         # --- LOGICA DE ENTRE-TIEMPO (CANCIONES SUELTAS) ---
         singles_urls = parse_urls(self.txt_singles)
@@ -1843,6 +1887,7 @@ class OmniUSBCleanApp(ctk.CTk):
         self.mix_m.delete(0, 'end'); self.mix_m.insert(0, "0")
         self.singles_m.delete(0, 'end'); self.singles_m.insert(0, "0")
         if hasattr(self, "discovery_m"): self.discovery_m.delete(0, 'end'); self.discovery_m.insert(0, "0")
+        if hasattr(self, "ytm_disc_m"): self.ytm_disc_m.delete(0, 'end'); self.ytm_disc_m.insert(0, "0")
         
         self.chk_watchdog_var.set(True)
         self._on_watchdog_toggle()
@@ -1974,6 +2019,58 @@ class OmniUSBCleanApp(ctk.CTk):
         except Exception:
             rot_m = 3.5
         self.injector.inject_spotify_discovery_batch(self.tunnel.active_devices, self.discovery_entries, mode=mode_key, drip_mode=drip, rotate_mins=rot_m, total_mins=60)
+
+    def _reload_ytm_disc_file(self, silent=False):
+        fpath = getattr(self, "ytm_disc_file", "")
+        if fpath and os.path.exists(fpath):
+            entries = self.injector.load_discovery_entries(fpath)
+            self.ytm_disc_entries = entries
+            fname = os.path.basename(fpath)
+            if hasattr(self, "lbl_ytm_disc_status"):
+                self.lbl_ytm_disc_status.configure(text=f"✅ {fname} ({len(entries):,} canciones)", text_color="#C084FC")
+            if not silent:
+                self.log_msg(f"📂 Lista YT Music cargada: {fname} ({len(entries)} canciones)", "success")
+        else:
+            self.ytm_disc_entries = []
+            if hasattr(self, "lbl_ytm_disc_status"):
+                self.lbl_ytm_disc_status.configure(text="⚠️ Sin archivo .txt cargado", text_color="#FBBF24")
+
+    def action_load_ytm_disc_txt(self):
+        from tkinter import filedialog
+        init_dir = os.path.abspath("listas") if os.path.exists("listas") else os.getcwd()
+        fpath = filedialog.askopenfilename(
+            title="Seleccionar archivo .txt de YouTube Music",
+            initialdir=init_dir,
+            filetypes=[("Archivos de texto", "*.txt"), ("Todos", "*.*")]
+        )
+        if fpath:
+            self.ytm_disc_file = fpath
+            self._reload_ytm_disc_file(silent=False)
+            self._save_config()
+
+    def action_manual_ytm_discovery(self):
+        if self.is_cleaning:
+            messagebox.showwarning("Limpiando", "Espera un momento, el sistema está limpiando procesos colgados...")
+            return
+        if self.scheduler.is_running:
+            messagebox.showwarning("Bloqueo de Seguridad", "El Piloto Automático está corriendo.\n\nDetenelo primero para usar el control manual.")
+            return
+        if not self.tunnel.running or not self.tunnel.active_devices:
+            self.log_msg("⚠️ Completá el Paso 3 (Abrir Túnel) antes de inyectar.", "warn")
+            return
+        if not self.ytm_disc_entries:
+            self._reload_ytm_disc_file(silent=True)
+        if not self.ytm_disc_entries:
+            messagebox.showwarning("Lista Vacía", "Primero cargá un archivo .txt de YouTube Music usando el botón '📂 Cargar .txt'.")
+            return
+
+        self.injector.cancel_all()
+        drip = self.drip_var.get()
+        try:
+            rot_m = float(self.ytm_disc_rotate_entry.get())
+        except Exception:
+            rot_m = 3.5
+        self.injector.inject_ytm_discovery_batch(self.tunnel.active_devices, self.ytm_disc_entries, drip_mode=drip, rotate_mins=rot_m, total_mins=60)
 
 if __name__ == "__main__":
     app = OmniUSBCleanApp()

@@ -772,6 +772,143 @@ class MediaInjector:
                 daemon=True
             ).start()
 
+    def _pop_ytm_discovery_entry(self, entries):
+        if not hasattr(self, "_ytm_disc_lock"):
+            self._ytm_disc_lock = threading.Lock()
+        with self._ytm_disc_lock:
+            if not hasattr(self, "_ytm_disc_pool") or not self._ytm_disc_pool:
+                self._ytm_disc_pool = list(entries)
+                random.shuffle(self._ytm_disc_pool)
+            return self._ytm_disc_pool.pop()
+
+    def _try_skip_ytm_popup(self, serial):
+        import re
+        xml_txt = self._dump_xml_str(serial, remote="/sdcard/ui_ytm_pop.xml")
+        if not xml_txt:
+            return False
+        m = re.search(
+            r'(?:text|content-desc)="[^"]*(?:Saltar|Omitir|Skip|No, gracias|No thanks|Cerrar|Descartar|Ahora no)[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+            xml_txt,
+            re.I,
+        )
+        if m:
+            cx = (int(m.group(1)) + int(m.group(3))) // 2
+            cy = (int(m.group(2)) + int(m.group(4))) // 2
+            self.adb.run_command(["shell", "input", "tap", str(cx), str(cy)], serial)
+            return True
+        return False
+
+    def _play_ytm_discovery_entry(self, serial, token, entry, is_first=True):
+        """Reproduce un link individual en YouTube Music con paciencia y control de anuncios."""
+        if not entry or self._is_cancelled(serial, token):
+            return
+        url = entry.get("url", "").strip()
+        if not url:
+            return
+        url = url.replace("https://www.youtube.com", "https://music.youtube.com").replace("https://youtube.com", "https://music.youtube.com")
+        safe_url = f"'{url}'"
+        label = f"{entry.get('artist','')} - {entry.get('title','')}" if entry.get("title") else url[:45]
+        self.log(f"[{serial[-4:]}] 🟣 YT Music (Link): {label[:55]}", "info")
+
+        if is_first:
+            self.adb.run_command(["shell", "am", "force-stop", "com.google.android.apps.youtube.music"], serial)
+            self._cleanup_apps(serial, keep_pkg="com.google.android.apps.youtube.music")
+            time.sleep(2)
+            if self._is_cancelled(serial, token):
+                return
+
+        self.adb.run_command(
+            ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_url, "com.google.android.apps.youtube.music"],
+            serial,
+        )
+
+        wait_load = 18 if is_first else 12
+        for i in range(wait_load):
+            if self._is_cancelled(serial, token):
+                return
+            if is_first and i == 6:
+                self.adb.run_command(
+                    ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_url, "com.google.android.apps.youtube.music"],
+                    serial,
+                )
+            time.sleep(1)
+
+        if self._is_cancelled(serial, token):
+            return
+
+        if self._try_skip_ytm_popup(serial):
+            time.sleep(3)
+
+        if self._is_playing(serial):
+            self.log(f"[{serial[-4:]}] ✅ YT Music Link sonando correctamente.", "success")
+        else:
+            self.adb.run_command(["shell", "input", "keyevent", "126"], serial)
+            time.sleep(4)
+            if self._is_playing(serial):
+                self.log(f"[{serial[-4:]}] ✅ YT Music Link activado (Play).", "success")
+            else:
+                self.log(f"[{serial[-4:]}] ⚠️ YT Music aún cargando o en anuncio.", "warn")
+
+    def inject_ytm_discovery(self, serial, entries, drip_delay=0, rotate_mins=3.5, total_mins=60):
+        """Reproduce links aleatorios de YouTube Music con rotación interna cada X minutos."""
+        self._mute_device(serial)
+        if drip_delay > 0:
+            time.sleep(drip_delay)
+
+        token = self._new_token(serial)
+        if self._is_cancelled(serial, token):
+            return
+
+        entry_list = entries if isinstance(entries, list) else [entries]
+        if not entry_list:
+            return
+
+        first_entry = self._pop_ytm_discovery_entry(entry_list)
+        self._play_ytm_discovery_entry(serial, token, first_entry, is_first=True)
+        if self._is_cancelled(serial, token):
+            return
+
+        if rotate_mins and float(rotate_mins) > 0:
+            total_sec = max(60, int(float(total_mins) * 60))
+            rot_base = max(45, int(float(rotate_mins) * 60))
+            elapsed = 0
+            self.log(f"[{serial[-4:]}] 🔁 YT Music rotación activa: cambiará cada ~{rotate_mins} min durante {total_mins} min.", "info")
+            while elapsed < total_sec and not self._is_cancelled(serial, token):
+                wait_now = max(45, rot_base + random.randint(-15, 20))
+                for _ in range(wait_now):
+                    if self._is_cancelled(serial, token) or elapsed >= total_sec:
+                        return
+                    time.sleep(1)
+                    elapsed += 1
+                if elapsed >= total_sec or self._is_cancelled(serial, token):
+                    return
+                next_entry = self._pop_ytm_discovery_entry(entry_list)
+                self._play_ytm_discovery_entry(serial, token, next_entry, is_first=False)
+
+    def inject_ytm_discovery_batch(self, devices, entries, drip_mode="rápido", rotate_mins=3.5, total_mins=60):
+        """Reparte links distintos al azar de YT Music entre todos los celulares."""
+        if not devices or not entries:
+            self.log("⚠️ No hay dispositivos activos o lista YT Music Link vacía", "warn")
+            return
+
+        rot_txt = f" | Rotación cada {rotate_mins}m" if rotate_mins and float(rotate_mins) > 0 else ""
+        self.log(f"🟣 Inyectando YT Music Link x Link en {len(devices)} dispositivo(s) desde {len(entries)} canciones{rot_txt}...", "info")
+
+        for i, dev in enumerate(devices):
+            delay = 0
+            if drip_mode == "rápido" and i > 0:
+                delay = i * random.randint(3, 8)
+            elif drip_mode == "lento" and i > 0:
+                delay = i * random.randint(15, 30)
+            elif i > 0:
+                delay = i * 1.5
+
+            threading.Thread(
+                target=self.inject_ytm_discovery,
+                args=(dev["serial"], entries, delay, rotate_mins, total_mins),
+                daemon=True,
+            ).start()
+
     def inject_spotify_batch(self, devices, urls, drip_mode="rápido"):
         """
         Inyecta Spotify en todos los devices activos.

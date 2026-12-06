@@ -420,7 +420,7 @@ class MediaInjector:
             if self._is_cancelled(serial, token):
                 self.log(f"[{serial[-4:]}] ⛔ Cancelado durante espera inicial", "warn")
                 return
-            if (is_first and i == 8) or (not is_first and i == 5):
+            if i == 5:
                 self.adb.run_command(
                     ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_url, "com.spotify.music"],
                     serial
@@ -562,7 +562,7 @@ class MediaInjector:
             for i in range(wait_open):
                 if self._is_cancelled(serial, token):
                     return
-                if i == 5:
+                if (is_first and i == 8) or (not is_first and i == 5):
                     self.adb.run_command(
                         ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_url, "com.spotify.music"],
                         serial

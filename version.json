@@ -1,7 +1,7 @@
 {
-    "version": "6.3.0",
-    "release_date": "2026-12-04",
+    "version": "6.3.1",
+    "release_date": "2026-12-06",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.3.0: Nuevo sector independiente 'YT MUSIC LINK x LINK' (3,923 canciones listas de dream2027 + mr-poetaV-S-D) con rotacion automatica cada X min, salto de popups/anuncios y temporizador propio en Piloto Automatico.",
+    "notes": "Edicion Oro 6.3.1: Hotfix critico en inject_spotify (corrige NameError 'is_first' al inyectar playlists normales de Spotify).",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

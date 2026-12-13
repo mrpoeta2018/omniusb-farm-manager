@@ -1,7 +1,7 @@
 {
-    "version": "6.3.1",
-    "release_date": "2026-12-06",
+    "version": "6.3.2",
+    "release_date": "2026-12-13",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.3.1: Hotfix critico en inject_spotify (corrige NameError 'is_first' al inyectar playlists normales de Spotify).",
+    "notes": "Edicion Oro 6.3.2: Bloqueo automatico de rotacion en vertical (accelerometer_rotation=0, user_rotation=0) al escanear celulares y durante las inyecciones en app_clean.",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

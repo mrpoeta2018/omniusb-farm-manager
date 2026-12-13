@@ -84,7 +84,9 @@ class MediaInjector:
                 "settings put secure charging_sounds_enabled 0; "
                 "settings put system sound_effects_enabled 0; "
                 "settings put system dtmf_tone 0; "
-                "cmd notification set_dnd on"
+                "cmd notification set_dnd on; "
+                "settings put system accelerometer_rotation 0; "
+                "settings put system user_rotation 0"
             )
             self.adb.run_command(["shell", silence_cmd], serial)
         except:

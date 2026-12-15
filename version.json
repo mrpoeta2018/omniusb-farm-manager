@@ -1,7 +1,7 @@
 {
-    "version": "6.3.2",
-    "release_date": "2026-12-13",
+    "version": "6.4.0",
+    "release_date": "2026-12-15",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.3.2: Bloqueo automatico de rotacion en vertical (accelerometer_rotation=0, user_rotation=0) al escanear celulares y durante las inyecciones en app_clean.",
+    "notes": "Edicion Oro 6.4.0: Perfiles de Proxies por Pais en Paso 2 y Paso 3 (General, Argentina, Mexico, Espana, Estados Unidos, Suiza + personalizados) con guardado en proxies/*.txt y selector rapido antes de abrir tunel.",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

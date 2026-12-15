@@ -61,6 +61,10 @@ class OmniUSBCleanApp(ctk.CTk):
         self.device_ui_cards = {}
         
         self.config_file = "config_clean.json"
+        self.proxy_countries = ["General", "🇦🇷 Argentina", "🇲🇽 México", "🇪🇸 España", "🇺🇸 Estados Unidos", "🇨🇭 Suiza"]
+        self.proxy_country_var = ctk.StringVar(value="General")
+        self._current_proxy_country = "General"
+        self._general_proxies_cache = ""
         self.discovery_file = os.path.join("listas", "TODAS_MAESTRO_UNIFICADO.txt")
         self.discovery_entries = []
         self.ytm_disc_file = os.path.join("listas", "TODAS_YTM_MAESTRO_UNIFICADO.txt")
@@ -155,6 +159,20 @@ class OmniUSBCleanApp(ctk.CTk):
         ctk.CTkLabel(f_step2, text="PASO 2: PROXIES Y RED", font=("Arial", 14, "bold"), text_color="#FCD34D").pack(pady=(10, 0))
         ctk.CTkLabel(f_step2, text="💡 Consejo: Pegá tus Proxies. Luego probá cuáles están vivos para evitar que los celulares se queden sin internet.", font=("Arial", 10), text_color="#94A3B8").pack()
         
+        # Selector de País / Perfil de Proxies
+        prx_country_f = ctk.CTkFrame(f_step2, fg_color="transparent")
+        prx_country_f.pack(fill="x", padx=15, pady=(6, 2))
+        ctk.CTkLabel(prx_country_f, text="🌍 País:", font=("Arial", 12, "bold"), text_color="#FCD34D").pack(side="left", padx=(0, 6))
+        self.cmb_proxy_country = ctk.CTkComboBox(
+            prx_country_f,
+            values=self.proxy_countries,
+            variable=self.proxy_country_var,
+            width=190,
+            command=self._on_proxy_country_change,
+        )
+        self.cmb_proxy_country.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(prx_country_f, text="➕ País", width=65, fg_color="#334155", hover_color="#475569", command=self._add_custom_proxy_country).pack(side="left")
+
         # Caja de Proxies más pequeña
         self.txt_proxies = ctk.CTkTextbox(f_step2, height=70)
         self.txt_proxies.pack(fill="x", padx=15, pady=5)
@@ -183,6 +201,8 @@ class OmniUSBCleanApp(ctk.CTk):
         ctk.CTkLabel(lote_frame, text="Cantidad a usar (Lote):").pack(side="left")
         self.batch_var = ctk.StringVar(value="Todos")
         ctk.CTkComboBox(lote_frame, values=["1", "2", "3", "5", "Todos"], variable=self.batch_var, width=80).pack(side="left", padx=5)
+        self.lbl_tunnel_country = ctk.CTkLabel(lote_frame, text="🌍 General (0)", font=("Arial", 11, "bold"), text_color="#FCD34D")
+        self.lbl_tunnel_country.pack(side="right", padx=5)
         
         start_frame = ctk.CTkFrame(f_step3, fg_color="transparent")
         start_frame.pack(fill="x", padx=15, pady=(0, 10))
@@ -672,7 +692,19 @@ class OmniUSBCleanApp(ctk.CTk):
         if not os.path.exists(self.config_file): return
         try:
             with open(self.config_file, "r") as f: d = json.load(f)
-            if "proxies" in d: self.txt_proxies.insert("1.0", d["proxies"])
+            if "proxy_countries" in d and isinstance(d["proxy_countries"], list) and d["proxy_countries"]:
+                self.proxy_countries = d["proxy_countries"]
+                if hasattr(self, "cmb_proxy_country"):
+                    self.cmb_proxy_country.configure(values=self.proxy_countries)
+            if "proxies" in d:
+                self._general_proxies_cache = d["proxies"]
+                self.txt_proxies.insert("1.0", d["proxies"])
+            if "proxy_country" in d and d["proxy_country"] in self.proxy_countries:
+                sel_c = d["proxy_country"]
+                self.proxy_country_var.set(sel_c)
+                self._current_proxy_country = sel_c
+                if sel_c != "General":
+                    self._load_proxy_country_to_box(sel_c)
             if "sp_urls" in d: self.txt_sp.insert("1.0", d["sp_urls"])
             if "yt_urls" in d: self.txt_yt.insert("1.0", d["yt_urls"])
             if "ytm_urls" in d: self.txt_ym.insert("1.0", d["ytm_urls"])
@@ -721,11 +753,15 @@ class OmniUSBCleanApp(ctk.CTk):
         except: pass
         self._reload_discovery_file(silent=True)
         self._reload_ytm_disc_file(silent=True)
+        self._refresh_tunnel_country_badge()
 
     def _save_config(self):
         try:
+            self._save_current_proxy_country()
             d = {
-                "proxies": self.txt_proxies.get("1.0", "end").strip(),
+                "proxies": self.txt_proxies.get("1.0", "end").strip() if self._current_proxy_country == "General" else getattr(self, "_general_proxies_cache", ""),
+                "proxy_country": self._current_proxy_country,
+                "proxy_countries": self.proxy_countries,
                 "sp_urls": self.txt_sp.get("1.0", "end").strip(),
                 "yt_urls": self.txt_yt.get("1.0", "end").strip(),
                 "ytm_urls": self.txt_ym.get("1.0", "end").strip(),
@@ -956,7 +992,7 @@ class OmniUSBCleanApp(ctk.CTk):
                     self.txt_proxies.insert("end", f"\n# MUERTOS ({len(results['dead'])}):\n")
                     for p in results['dead']: self.txt_proxies.insert("end", "# " + p + "\n")
                     
-                self.log_msg(f"Paso 2 Completado: Test de proxies listo ({len(results['alive'])} sirvieron). Avanzá al Paso 3.", "success")
+                self.log_msg(f"Paso 2 Completado ({self._current_proxy_country}): {len(results['alive'])} vivas. Avanzá al Paso 3.", "success")
                 self._save_config()
             self.after(0, _gui)
             
@@ -998,6 +1034,7 @@ class OmniUSBCleanApp(ctk.CTk):
                         self.btn_scan.configure(state="normal")
                         return
                 
+            self.log_msg(f"🌍 Abriendo túnel con país: {self._current_proxy_country} ({len(proxies)} proxies activas)", "info")
             self.tunnel.start_farm(selected, proxies, batch_size=self.batch_var.get())
             self.monitor.start(lambda: self.tunnel.active_devices)
             
@@ -2071,6 +2108,78 @@ class OmniUSBCleanApp(ctk.CTk):
         except Exception:
             rot_m = 3.5
         self.injector.inject_ytm_discovery_batch(self.tunnel.active_devices, self.ytm_disc_entries, drip_mode=drip, rotate_mins=rot_m, total_mins=60)
+
+    def _proxy_file_for_country(self, country_name):
+        if not country_name or country_name == "General":
+            return None
+        import unicodedata
+        nfkd = unicodedata.normalize("NFKD", country_name)
+        ascii_str = "".join(c for c in nfkd if not unicodedata.combining(c))
+        slug = re.sub(r"[^a-zA-Z0-9]+", "_", ascii_str).strip("_").lower()
+        if not slug:
+            slug = "custom"
+        os.makedirs("proxies", exist_ok=True)
+        return os.path.join("proxies", f"{slug}.txt")
+
+    def _count_active_proxies_in_box(self):
+        raw = self.txt_proxies.get("1.0", "end").strip().splitlines()
+        return len([p for p in raw if p.strip() and not p.strip().startswith("#")])
+
+    def _refresh_tunnel_country_badge(self):
+        if hasattr(self, "lbl_tunnel_country"):
+            cnt = self._count_active_proxies_in_box()
+            c_name = getattr(self, "_current_proxy_country", "General")
+            color = "#34D399" if cnt > 0 else "#FBBF24"
+            self.lbl_tunnel_country.configure(text=f"🌍 {c_name} ({cnt})", text_color=color)
+
+    def _save_current_proxy_country(self):
+        c_name = getattr(self, "_current_proxy_country", "General")
+        content = self.txt_proxies.get("1.0", "end").strip()
+        if c_name == "General":
+            self._general_proxies_cache = content
+        else:
+            fpath = self._proxy_file_for_country(c_name)
+            if fpath:
+                with open(fpath, "w", encoding="utf-8") as pf:
+                    pf.write((content + "\n") if content else "")
+        self._refresh_tunnel_country_badge()
+
+    def _load_proxy_country_to_box(self, country_name):
+        self.txt_proxies.delete("1.0", "end")
+        if country_name == "General":
+            content = getattr(self, "_general_proxies_cache", "")
+        else:
+            fpath = self._proxy_file_for_country(country_name)
+            content = ""
+            if fpath and os.path.exists(fpath):
+                with open(fpath, "r", encoding="utf-8", errors="ignore") as pf:
+                    content = pf.read().strip()
+        if content:
+            self.txt_proxies.insert("1.0", content + "\n")
+        self._refresh_tunnel_country_badge()
+
+    def _on_proxy_country_change(self, new_country):
+        prev = getattr(self, "_current_proxy_country", "General")
+        if new_country == prev:
+            return
+        self._save_current_proxy_country()
+        self._current_proxy_country = new_country
+        self._load_proxy_country_to_box(new_country)
+        cnt = self._count_active_proxies_in_box()
+        self.log_msg(f"🌍 Perfil de proxies cambiado a {new_country} ({cnt} activas)", "info")
+        self._save_config()
+
+    def _add_custom_proxy_country(self):
+        dlg = ctk.CTkInputDialog(text="Nombre del nuevo país (ej: Colombia):", title="Agregar País de Proxies")
+        name = dlg.get_input()
+        if not name or not name.strip():
+            return
+        clean_name = name.strip()
+        if clean_name not in self.proxy_countries:
+            self.proxy_countries.append(clean_name)
+            self.cmb_proxy_country.configure(values=self.proxy_countries)
+        self.proxy_country_var.set(clean_name)
+        self._on_proxy_country_change(clean_name)
 
 if __name__ == "__main__":
     app = OmniUSBCleanApp()

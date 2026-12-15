@@ -409,8 +409,11 @@ class OmniUSBCleanApp(ctk.CTk):
 
         btn_clone = ctk.CTkButton(list_btn_f, text="🧬 Clonar SP", fg_color="#047857", command=self.action_manual_clone)
         btn_clone.pack(side="top", fill="x", pady=3)
+
+        btn_sp_logout = ctk.CTkButton(list_btn_f, text="🚪 Cerrar Cuentas Spotify", fg_color="#B91C1C", hover_color="#991B1B", command=self.action_logout_spotify_only)
+        btn_sp_logout.pack(side="top", fill="x", pady=3)
         
-        self.manual_btns.extend([btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8, btn_disc, btn_ytm_disc, btn_clone])
+        self.manual_btns.extend([btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8, btn_disc, btn_ytm_disc, btn_clone, btn_sp_logout])
         
         ctrl_f = ctk.CTkFrame(self.f_man, fg_color="transparent")
         ctrl_f.pack(fill="x", padx=10, pady=10)
@@ -2180,6 +2183,48 @@ class OmniUSBCleanApp(ctk.CTk):
             self.cmb_proxy_country.configure(values=self.proxy_countries)
         self.proxy_country_var.set(clean_name)
         self._on_proxy_country_change(clean_name)
+
+    def action_logout_spotify_only(self):
+        if self.scheduler.is_running:
+            messagebox.showwarning("Bloqueo de Seguridad", "El Piloto Automático está corriendo.\n\nDetenelo primero antes de cerrar cuentas de Spotify.")
+            return
+
+        targets = [d for d in self.scanned_devices if self.device_ui_vars.get(d["serial"], tk.BooleanVar(value=False)).get()]
+        if not targets and self.tunnel.active_devices:
+            targets = list(self.tunnel.active_devices)
+
+        if not targets:
+            messagebox.showwarning("Sin Dispositivos", "Escaneá y seleccioná al menos un celular en el monitor.")
+            return
+
+        if not messagebox.askyesno(
+            "Cerrar Cuentas de Spotify",
+            f"¿Cerrar sesión y limpiar datos SOLO de Spotify en {len(targets)} celular(es)?\n\n"
+            "Esto cerrará las cuentas activas de Spotify para poder crear nuevas.\n"
+            "No afectará YouTube, YT Music, Gmail, Kick ni otras apps."
+        ):
+            return
+
+        self.injector.cancel_all()
+        self.log_msg(f"🚪 Cerrando cuentas SOLO de Spotify en {len(targets)} celular(es)...", "warn")
+
+        def _do_logout():
+            ok = 0
+            for d in targets:
+                s = d["serial"]
+                try:
+                    self.adb.run_command(["shell", "am", "force-stop", "com.spotify.music"], s)
+                    out, err, rc = self.adb.run_command(["shell", "pm", "clear", "com.spotify.music"], s)
+                    if rc == 0 or "Success" in (out or ""):
+                        ok += 1
+                        self.log_msg(f"[{s[-4:]}] 🚪 Sesión de Spotify cerrada y limpia.", "success")
+                    else:
+                        self.log_msg(f"[{s[-4:]}] ⚠️ No se pudo limpiar Spotify: {(err or out or '').strip()}", "warn")
+                except Exception as e:
+                    self.log_msg(f"[{s[-4:]}] ❌ Error cerrando Spotify: {e}", "error")
+            self.log_msg(f"✅ Spotify cerrado en {ok}/{len(targets)} celular(es). Listos para crear cuentas nuevas.", "success")
+
+        threading.Thread(target=_do_logout, daemon=True).start()
 
 if __name__ == "__main__":
     app = OmniUSBCleanApp()

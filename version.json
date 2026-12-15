@@ -1,7 +1,7 @@
 {
-    "version": "6.4.0",
+    "version": "6.4.1",
     "release_date": "2026-12-15",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.4.0: Perfiles de Proxies por Pais en Paso 2 y Paso 3 (General, Argentina, Mexico, Espana, Estados Unidos, Suiza + personalizados) con guardado en proxies/*.txt y selector rapido antes de abrir tunel.",
+    "notes": "Edicion Oro 6.4.1: Nuevo boton 'Cerrar Cuentas Spotify' en Controles Manuales para cerrar sesion y limpiar datos unicamente de Spotify sin afectar otras apps.",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

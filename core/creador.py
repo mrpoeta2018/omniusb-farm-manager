@@ -91,6 +91,9 @@ class GestorCuentas(ctk.CTkToplevel):
         
         self.btn_logout_acc = ctk.CTkButton(left_frame, text="🚪 6. Cerrar Sesión (A Ciegas)", fg_color="#8B5CF6", hover_color="#7C3AED", command=self.start_spotify_logout, height=35)
         self.btn_logout_acc.pack(pady=5, fill="x", padx=30)
+
+        self.btn_clear_sp_only = ctk.CTkButton(left_frame, text="🧹 7. Cerrar Cuentas SOLO Spotify (Rápido)", fg_color="#B91C1C", hover_color="#991B1B", command=self.start_spotify_quick_clear, height=35)
+        self.btn_clear_sp_only.pack(pady=5, fill="x", padx=30)
         
         self.btn_stop_signup = ctk.CTkButton(left_frame, text="🛑 Detener Proceso", fg_color="#EF4444", hover_color="#DC2626", command=self.stop_spotify_signup, height=35, state="disabled")
         self.btn_stop_signup.pack(pady=5, fill="x", padx=30)
@@ -693,6 +696,43 @@ class GestorCuentas(ctk.CTkToplevel):
         for s in selected:
             threading.Thread(target=self._spotify_login_thread, args=(s,), daemon=True).start()
 
+
+    def start_spotify_quick_clear(self):
+        selected = [s for s, v in self.acc_device_vars.items() if v.get()]
+        if not selected:
+            self.acc_log("⚠️ Selecciona al menos un celular", "warn")
+            return
+
+        from tkinter import messagebox
+        if not messagebox.askyesno(
+            "Cerrar Cuentas SOLO Spotify",
+            f"¿Cerrar sesión y limpiar datos SOLO de Spotify en {len(selected)} celular(es)?\n\n"
+            "Esto cerrará las cuentas activas de Spotify para crear nuevas.\n"
+            "No afectará YouTube, YT Music, Gmail, Kick ni otras apps."
+        ):
+            return
+
+        self.btn_clear_sp_only.configure(state="disabled", text="🧹 Cerrando Spotify...")
+        self.acc_log(f"🧹 Cerrando sesión SOLO de Spotify en {len(selected)} celular(es)...", "warn")
+
+        import threading
+        def _do_clear():
+            ok = 0
+            for s in selected:
+                try:
+                    self.adb.run_command(["shell", "am", "force-stop", "com.spotify.music"], s)
+                    out, err, rc = self.adb.run_command(["shell", "pm", "clear", "com.spotify.music"], s)
+                    if rc == 0 or "Success" in (out or ""):
+                        ok += 1
+                        self.acc_log(f"[{s[-4:]}] ✅ Sesión de Spotify cerrada y limpia.", "success")
+                    else:
+                        self.acc_log(f"[{s[-4:]}] ⚠️ No se pudo limpiar Spotify: {(err or out or '').strip()}", "warn")
+                except Exception as e:
+                    self.acc_log(f"[{s[-4:]}] ❌ Error en {s[-4:]}: {e}", "error")
+            self.acc_log(f"✅ Listo: Spotify cerrado en {ok}/{len(selected)} celular(es). Listos para crear cuentas nuevas.", "success")
+            self.after(0, lambda: self.btn_clear_sp_only.configure(state="normal", text="🧹 7. Cerrar Cuentas SOLO Spotify (Rápido)"))
+
+        threading.Thread(target=_do_clear, daemon=True).start()
 
     def start_spotify_logout(self):
         selected = [s for s, v in self.acc_device_vars.items() if v.get()]

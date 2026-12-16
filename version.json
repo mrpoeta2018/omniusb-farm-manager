@@ -1,7 +1,7 @@
 {
-    "version": "6.4.1",
+    "version": "6.4.2",
     "release_date": "2026-12-15",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.4.1: Nuevo boton 'Cerrar Cuentas Spotify' en Controles Manuales para cerrar sesion y limpiar datos unicamente de Spotify sin afectar otras apps.",
+    "notes": "Edicion Oro 6.4.2: Boton '7. Cerrar Cuentas SOLO Spotify (Rapido)' integrado directamente en Gestor de Cuentas (core/creador.py) ademas de Controles Manuales.",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

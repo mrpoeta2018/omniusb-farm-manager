@@ -107,6 +107,13 @@ class DeviceMonitor:
             for dev in devices:
                 if not self._running:
                     break
+                try:
+                    self.adb.run_command(
+                        ["shell", "settings put system accelerometer_rotation 0; settings put system user_rotation 0; wm user-rotation lock 0"],
+                        dev["serial"]
+                    )
+                except Exception:
+                    pass
 
                 serial = dev.get("serial", "")
                 if not serial:

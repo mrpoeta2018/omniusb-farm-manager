@@ -1,7 +1,7 @@
 {
-    "version": "6.5.2",
+    "version": "6.6.0",
     "release_date": "2026-12-17",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.5.2: Eliminado el modulo 'Buscar SP (Lupa)' manteniendo el bloqueo reforzado de rotacion vertical (wm user-rotation lock 0 cada 60s), perfiles de proxies por pais y cierre rapido de cuentas Spotify.",
+    "notes": "Edicion Oro 6.6.0: Memoria de ultimas cuentas Spotify por dispositivo (correo + clave) en Gestor de Cuentas con boton '8. Iniciar con Ultimas Cuentas' y 'Ver Ultimas Cuentas Guardadas'.",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

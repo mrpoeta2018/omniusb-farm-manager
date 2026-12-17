@@ -94,6 +94,12 @@ class GestorCuentas(ctk.CTkToplevel):
 
         self.btn_clear_sp_only = ctk.CTkButton(left_frame, text="🧹 7. Cerrar Cuentas SOLO Spotify (Rápido)", fg_color="#B91C1C", hover_color="#991B1B", command=self.start_spotify_quick_clear, height=35)
         self.btn_clear_sp_only.pack(pady=5, fill="x", padx=30)
+
+        self.btn_relogin_last = ctk.CTkButton(left_frame, text="🔑 8. Iniciar con Últimas Cuentas", fg_color="#0284C7", hover_color="#0369A1", command=self.start_spotify_relogin_last, height=35)
+        self.btn_relogin_last.pack(pady=5, fill="x", padx=30)
+
+        self.btn_view_last = ctk.CTkButton(left_frame, text="📋 Ver Últimas Cuentas Guardadas", fg_color="#334155", hover_color="#475569", command=self.show_last_accounts, height=28)
+        self.btn_view_last.pack(pady=(2, 5), fill="x", padx=30)
         
         self.btn_stop_signup = ctk.CTkButton(left_frame, text="🛑 Detener Proceso", fg_color="#EF4444", hover_color="#DC2626", command=self.stop_spotify_signup, height=35, state="disabled")
         self.btn_stop_signup.pack(pady=5, fill="x", padx=30)
@@ -274,16 +280,179 @@ class GestorCuentas(ctk.CTkToplevel):
         self.after(0, lambda: self.btn_start_acc.configure(state="normal", text="🌐 1. Abrir Registro Chrome (Visible)"))
 
 
-    def _save_account_memory(self, serial, email, source="Blind"):
-        import datetime
+    def _last_accounts_json_path(self):
         import os
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "ultimas_cuentas_spotify.json")
+
+    def _load_last_accounts_map(self):
+        import json, os
+        p = self._last_accounts_json_path()
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+        return {}
+
+    def _save_account_memory(self, serial, email, source="Blind", password=None):
+        import datetime, json, os
         try:
+            if password is None:
+                if "Google" in str(source):
+                    password = ""
+                elif hasattr(self, "acc_password_entry"):
+                    password = self.acc_password_entry.get().strip()
+                else:
+                    password = ""
+
             filename = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Cuentas_Creadas.txt")
             now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            pwd_txt = f" | Clave: {password}" if password else ""
             with open(filename, "a", encoding="utf-8") as file:
-                file.write(f"[{now}] Dispositivo: {serial} | Correo: {email} | Tipo: {source}\n")
+                file.write(f"[{now}] Dispositivo: {serial} | Correo: {email}{pwd_txt} | Tipo: {source}\n")
+
+            # Guardar última cuenta por dispositivo (salvo si es desconocido)
+            if email and "Desconocido" not in str(email):
+                m = self._load_last_accounts_map()
+                m[serial] = {
+                    "email": email,
+                    "password": password,
+                    "source": source,
+                    "updated_at": now,
+                }
+                with open(self._last_accounts_json_path(), "w", encoding="utf-8") as jf:
+                    json.dump(m, jf, indent=2, ensure_ascii=False)
         except Exception as e:
             self.log_msg(f"Error guardando memoria: {e}", "error")
+
+    def show_last_accounts(self):
+        m = self._load_last_accounts_map()
+        if not m:
+            self.acc_log("📋 Todavía no hay últimas cuentas guardadas en este PC.", "warn")
+            return
+        self.acc_log(f"📋 Últimas cuentas guardadas ({len(m)} dispositivo(s)):", "info")
+        for ser, info in m.items():
+            em = info.get("email", "")
+            pw = info.get("password", "") or "(Google)"
+            src = info.get("source", "")
+            dt = info.get("updated_at", "")
+            self.acc_log(f"  [{ser[-4:]}] {em} | Clave: {pw} | {src} ({dt})", "info")
+
+    def start_spotify_relogin_last(self):
+        selected = [s for s, v in self.acc_device_vars.items() if v.get()]
+        if not selected:
+            self.acc_log("⚠️ Selecciona al menos un celular", "warn")
+            return
+
+        m = self._load_last_accounts_map()
+        with_acc = [s for s in selected if s in m]
+        if not with_acc:
+            self.acc_log("⚠️ Ninguno de los celulares seleccionados tiene una última cuenta guardada.", "warn")
+            return
+
+        self.btn_relogin_last.configure(state="disabled", text="🔑 Iniciando...")
+        if hasattr(self, "btn_stop_signup"):
+            self.btn_stop_signup.configure(state="normal")
+        self.stop_signup = False
+
+        import threading
+        threading.Thread(target=self._master_relogin_last_thread, args=(selected, m), daemon=True).start()
+
+    def _master_relogin_last_thread(self, selected, acc_map):
+        import time, re
+        ok_count = 0
+        for s in selected:
+            if getattr(self, "stop_signup", False):
+                break
+            info = acc_map.get(s)
+            if not info:
+                self.acc_log(f"[{s[-4:]}] ⚠️ Sin cuenta guardada previa, saltando...", "warn")
+                continue
+
+            email = info.get("email", "").strip()
+            pwd = info.get("password", "").strip()
+            src = info.get("source", "")
+
+            if "Google" in src or not pwd:
+                self.acc_log(f"[{s[-4:]}] 🤖 Re-iniciando con Google ({email})...", "info")
+                if hasattr(self, "_google_login_thread") and self._google_login_thread(s):
+                    ok_count += 1
+                continue
+
+            self.acc_log(f"[{s[-4:]}] 🔑 Iniciando sesión con última cuenta: {email}...", "info")
+            try:
+                self.adb.run_command(["shell", "input", "keyevent", "224"], s)
+                self.adb.run_command(["shell", "input", "keyevent", "82"], s)
+                self.adb.run_command(["shell", "am", "force-stop", "com.spotify.music"], s)
+                time.sleep(1.5)
+                self.adb.run_command(["shell", "am", "start", "-n", "com.spotify.music/com.spotify.music.MainActivity"], s)
+                time.sleep(6)
+
+                # Buscar botón Iniciar sesión / Log in
+                self.find_and_click_by_text(s, ["Iniciar sesión", "Iniciar sesion", "Log in"])
+                time.sleep(3)
+
+                # Si pregunta método, elegir correo/email
+                self.find_and_click_by_text(s, ["Continuar con correo", "Continue with email"])
+                time.sleep(2.5)
+
+                # Escribir correo y contraseña en EditTexts
+                root = self.pull_and_parse(s)
+                edits = []
+                if root is not None:
+                    for n in root.iter("node"):
+                        if n.get("class") == "android.widget.EditText":
+                            b = n.get("bounds", "")
+                            mm = re.findall(r"\[(\d+),(\d+)\]", b)
+                            if len(mm) == 2:
+                                cx = (int(mm[0][0]) + int(mm[1][0])) // 2
+                                cy = (int(mm[0][1]) + int(mm[1][1])) // 2
+                                edits.append((cx, cy))
+
+                if len(edits) >= 2:
+                    self.adb.run_command(["shell", "input", "tap", str(edits[0][0]), str(edits[0][1])], s)
+                    time.sleep(0.8)
+                    self.adb.run_command(["shell", "input", "text", email], s)
+                    time.sleep(0.8)
+                    self.adb.run_command(["shell", "input", "tap", str(edits[1][0]), str(edits[1][1])], s)
+                    time.sleep(0.8)
+                    self.adb.run_command(["shell", "input", "text", pwd], s)
+                    time.sleep(1.0)
+                else:
+                    # Fallback táctil si no encontró 2 EditText
+                    self.adb.run_command(["shell", "input", "tap", "240", "240"], s)
+                    time.sleep(0.8)
+                    self.adb.run_command(["shell", "input", "text", email], s)
+                    time.sleep(0.8)
+                    self.adb.run_command(["shell", "input", "tap", "240", "350"], s)
+                    time.sleep(0.8)
+                    self.adb.run_command(["shell", "input", "text", pwd], s)
+                    time.sleep(1.0)
+
+                if not self.find_and_click_by_text(s, ["Iniciar sesión", "Iniciar sesion", "Log in"]):
+                    self.adb.run_command(["shell", "input", "keyevent", "66"], s)
+
+                time.sleep(7)
+                root_ok = self.pull_and_parse(s)
+                logged = False
+                if root_ok is not None:
+                    txt_all = " ".join((n.get("text", "") + " " + n.get("content-desc", "")).lower() for n in root_ok.iter("node"))
+                    if "inicio" in txt_all or "buscar" in txt_all or "home" in txt_all or "search" in txt_all:
+                        logged = True
+
+                if logged:
+                    ok_count += 1
+                    self.acc_log(f"[{s[-4:]}] ✅ Sesión iniciada con {email}!", "success")
+                else:
+                    self.acc_log(f"[{s[-4:]}] ⚠️ Revisar {s[-4:]} (puede pedir Captcha o confirmación).", "warn")
+            except Exception as e:
+                self.acc_log(f"[{s[-4:]}] ❌ Error iniciando sesión en {s[-4:]}: {e}", "error")
+
+        self.acc_log(f"🏁 Re-inicio finalizado: {ok_count}/{len(selected)} dispositivo(s).", "info")
+        self.after(0, lambda: self.btn_relogin_last.configure(state="normal", text="🔑 8. Iniciar con Últimas Cuentas"))
 
 
     def start_spotify_scan_sessions(self):

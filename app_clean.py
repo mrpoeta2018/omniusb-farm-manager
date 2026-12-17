@@ -378,8 +378,6 @@ class OmniUSBCleanApp(ctk.CTk):
         self.manual_btns = []
         btn1 = ctk.CTkButton(list_btn_f, text="▶ Spotify", fg_color="#10B981", command=lambda: self.action_manual_inject("spotify"))
         btn1.pack(side="top", fill="x", pady=3)
-        btn_sp_lupa = ctk.CTkButton(list_btn_f, text="🔍 Buscar SP (Lupa)", fg_color="#059669", hover_color="#047857", command=self.action_manual_spotify_lupa)
-        btn_sp_lupa.pack(side="top", fill="x", pady=3)
         btn2 = ctk.CTkButton(list_btn_f, text="▶ YouTube", fg_color="#EF4444", command=lambda: self.action_manual_inject("youtube"))
         btn2.pack(side="top", fill="x", pady=3)
         btn3 = ctk.CTkButton(list_btn_f, text="▶ YT Music", fg_color="#8B5CF6", command=lambda: self.action_manual_inject("ytmusic"))
@@ -415,7 +413,7 @@ class OmniUSBCleanApp(ctk.CTk):
         btn_sp_logout = ctk.CTkButton(list_btn_f, text="🚪 Cerrar Cuentas Spotify", fg_color="#B91C1C", hover_color="#991B1B", command=self.action_logout_spotify_only)
         btn_sp_logout.pack(side="top", fill="x", pady=3)
         
-        self.manual_btns.extend([btn1, btn_sp_lupa, btn2, btn3, btn4, btn5, btn6, btn7, btn8, btn_disc, btn_ytm_disc, btn_clone, btn_sp_logout])
+        self.manual_btns.extend([btn1, btn2, btn3, btn4, btn5, btn6, btn7, btn8, btn_disc, btn_ytm_disc, btn_clone, btn_sp_logout])
         
         ctrl_f = ctk.CTkFrame(self.f_man, fg_color="transparent")
         ctrl_f.pack(fill="x", padx=10, pady=10)
@@ -2227,62 +2225,6 @@ class OmniUSBCleanApp(ctk.CTk):
             self.log_msg(f"✅ Spotify cerrado en {ok}/{len(targets)} celular(es). Listos para crear cuentas nuevas.", "success")
 
         threading.Thread(target=_do_logout, daemon=True).start()
-
-    def action_manual_spotify_lupa(self):
-        if self.is_cleaning:
-            messagebox.showwarning("Limpiando", "Espera un momento, el sistema está limpiando procesos colgados...")
-            return
-        if self.scheduler.is_running:
-            messagebox.showwarning("Bloqueo de Seguridad", "El Piloto Automático está corriendo.\n\nDetenelo primero para usar el control manual.")
-            return
-        if not self.tunnel.running or not self.tunnel.active_devices:
-            self.log_msg("⚠️ Completá el Paso 3 (Abrir Túnel) antes de inyectar.", "warn")
-            return
-
-        raw_lines = [l.strip() for l in self.txt_sp.get("1.0", "end").splitlines() if l.strip()]
-
-        popup = ctk.CTkToplevel(self)
-        popup.title("Buscar en Lupa de Spotify (Sin Cerrar App)")
-        popup.geometry("620x470")
-        popup.attributes("-topmost", True)
-        popup.grab_set()
-
-        ctk.CTkLabel(popup, text="🔍 Buscar en Lupa de Spotify (Mantiene Sesión Activa)", font=("Arial", 14, "bold"), text_color="#34D399").pack(pady=(12, 4))
-        ctk.CTkLabel(popup, text="Escribí o pegá un nombre/link abajo, o marcá líneas de tu caja de Spotify:", font=("Arial", 11), text_color="#94A3B8").pack(pady=(0, 8))
-
-        entry_q = ctk.CTkEntry(popup, placeholder_text="Ej: oye-oye, mr pauta, o pegá https://open.spotify.com/playlist/...", width=560)
-        entry_q.pack(padx=15, pady=(0, 10))
-
-        scroll = ctk.CTkScrollableFrame(popup, fg_color="#1E1E1E")
-        scroll.pack(fill="both", expand=True, padx=15, pady=5)
-
-        vars_q = []
-        for idx, line in enumerate(raw_lines):
-            disp = line if len(line) < 68 else line[:34] + "..." + line[-26:]
-            var = tk.BooleanVar(value=(idx == 0))
-            vars_q.append((var, line))
-            ctk.CTkCheckBox(scroll, text=disp, variable=var, font=("Consolas", 11)).pack(anchor="w", padx=10, pady=4)
-
-        def _confirm_lupa():
-            custom_q = entry_q.get().strip()
-            if custom_q:
-                queries_finales = [custom_q]
-            else:
-                queries_finales = [q for v, q in vars_q if v.get()]
-            popup.destroy()
-
-            if not queries_finales:
-                self.log_msg("⚠️ No escribiste ni marcaste nada para buscar en la Lupa.", "warn")
-                return
-
-            self.injector.cancel_all()
-            drip = self.drip_var.get()
-            self.injector.inject_spotify_lupa_batch(self.tunnel.active_devices, queries_finales, drip_mode=drip)
-
-        btn_f = ctk.CTkFrame(popup, fg_color="transparent")
-        btn_f.pack(fill="x", pady=10)
-        ctk.CTkButton(btn_f, text="🔍 Buscar y Reproducir", fg_color="#10B981", hover_color="#059669", command=_confirm_lupa).pack(side="left", expand=True, padx=10)
-        ctk.CTkButton(btn_f, text="❌ Cancelar", fg_color="#991B1B", command=popup.destroy).pack(side="right", expand=True, padx=10)
 
 if __name__ == "__main__":
     app = OmniUSBCleanApp()

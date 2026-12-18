@@ -63,23 +63,21 @@ def download_update(download_url, callback_progress=None, callback_done=None):
             try:
                 if callback_progress:
                     callback_progress("Actualizando desde GitHub (Hard Reset)...")
-                import subprocess
-                subprocess.run(["git", "fetch", "origin", "edicion-oro"], capture_output=True, text=True, check=True)
-                subprocess.run(["git", "reset", "--hard", "origin/edicion-oro"], capture_output=True, text=True, check=True)
-                res = subprocess.run(["git", "pull", "origin", "edicion-oro"], capture_output=True, text=True, check=True)
+                import subprocess, sys
+                subprocess.run(["git", "fetch", "origin", "edicion-oro"], cwd=BASE_DIR, capture_output=True, text=True, check=True)
+                subprocess.run(["git", "reset", "--hard", "origin/edicion-oro"], cwd=BASE_DIR, capture_output=True, text=True, check=True)
+                res = subprocess.run(["git", "pull", "origin", "edicion-oro"], cwd=BASE_DIR, capture_output=True, text=True, check=True)
                 print("Git pull output:", res.stdout)
                 
-                # Instalar dependencias si cambiaron
+                # Instalar dependencias sin abortar si pip.exe del venv fue movido
                 req_file = os.path.join(BASE_DIR, "requirements.txt")
                 if os.path.exists(req_file):
                     if callback_progress:
                         callback_progress("Actualizando dependencias...")
-                    # Buscar pip del venv local o pip global
-                    pip_path = os.path.join(BASE_DIR, "venv", "Scripts", "pip.exe")
-                    if os.path.exists(pip_path):
-                        subprocess.run([pip_path, "install", "-r", req_file], capture_output=True, check=True)
-                    else:
-                        subprocess.run(["pip", "install", "-r", req_file], capture_output=True, check=True)
+                    try:
+                        subprocess.run([sys.executable, "-m", "pip", "install", "-r", req_file], capture_output=True, check=False)
+                    except Exception:
+                        pass
 
                 if callback_done:
                     callback_done(True, "¡Actualizado con éxito! Reiniciando...")

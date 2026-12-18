@@ -1,7 +1,7 @@
 {
-    "version": "6.6.0",
-    "release_date": "2026-12-17",
+    "version": "6.6.1",
+    "release_date": "2026-12-18",
     "check_url": "https://raw.githubusercontent.com/mrpoeta2018/omniusb-farm-manager/edicion-oro/version.json",
-    "notes": "Edicion Oro 6.6.0: Memoria de ultimas cuentas Spotify por dispositivo (correo + clave) en Gestor de Cuentas con boton '8. Iniciar con Ultimas Cuentas' y 'Ver Ultimas Cuentas Guardadas'.",
+    "notes": "Edicion Oro 6.6.1: Fix en updater.py (evita fallo de pip.exe cuando la carpeta fue copiada o movida en otra PC).",
     "download_url": "https://github.com/mrpoeta2018/omniusb-farm-manager/archive/refs/heads/edicion-oro.zip"
 }

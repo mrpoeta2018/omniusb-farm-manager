@@ -44,9 +44,9 @@ class GestorCuentas(ctk.CTkToplevel):
         ctk.CTkButton(btn_frame, text="Ninguno", width=120, command=_sel_none).pack(side="right")
         # Prefijo del correo
         ctk.CTkLabel(left_frame, text="📧 Prefijo del Correo (Aleatorio):", font=("Arial", 11)).pack(pady=(10, 2))
-        self.acc_email_prefix_entry = ctk.CTkEntry(left_frame, placeholder_text="Ej: user.farm", width=250)
+        self.acc_email_prefix_entry = ctk.CTkEntry(left_frame, placeholder_text="AUTO (Nombres Reales) o prefijo", width=250)
         self.acc_email_prefix_entry.pack(pady=2)
-        self.acc_email_prefix_entry.insert(0, "andro.bot")
+        self.acc_email_prefix_entry.insert(0, "AUTO")
 
         ctk.CTkLabel(left_frame, text="🌐 Dominio del Correo:", font=("Arial", 11)).pack(pady=(5, 2))
         self.acc_email_domain_entry = ctk.CTkEntry(left_frame, placeholder_text="gmail.com", width=250)
@@ -162,6 +162,42 @@ class GestorCuentas(ctk.CTkToplevel):
                 self.acc_log_box.see("end")
         self.after(0, _do)
 
+    def _build_random_email(self, prefix, domain):
+        import random
+        clean_pref = (prefix or "").strip()
+        clean_dom = (domain or "gmail.com").strip() or "gmail.com"
+        if not clean_pref or clean_pref.lower() in ("auto", "aleatorio", "random", "andro.bot"):
+            first_names = [
+                "mateo", "santiago", "sebastian", "lucas", "nicolas", "tomas", "diego", "alejandro",
+                "gabriel", "samuel", "daniel", "david", "andres", "felipe", "juan", "carlos",
+                "miguel", "javier", "fernando", "rodrigo", "pablo", "martin", "thiago", "bruno",
+                "ignacio", "joaquin", "agustin", "emiliano", "leonardo", "maximilian",
+                "camila", "sofia", "valentina", "isabella", "martina", "lucia", "paula", "andrea",
+                "daniela", "carolina", "natalia", "gabriela", "victoria", "mariana", "juliana",
+                "antonella", "renata", "valeria", "fernanda", "claudia", "laura", "elena",
+                "luciana", "abril", "jazmin", "alma", "celeste", "rocio", "bianca", "amanda"
+            ]
+            last_names = [
+                "garcia", "rodriguez", "martinez", "lopez", "gonzalez", "perez", "sanchez", "ramirez",
+                "torres", "flores", "rivera", "gomez", "diaz", "cruz", "morales", "ortiz",
+                "gutierrez", "chavez", "ramos", "vargas", "castillo", "mendoza", "ruiz", "alvarez",
+                "jimenez", "moreno", "romero", "herrera", "medina", "aguilar", "vega", "castro",
+                "suarez", "rojas", "soto", "silva", "delgado", "navarro", "campos", "fuentes",
+                "molina", "acosta", "cabrera", "benitez", "ferreyra", "pereyra", "gimenez", "sosa",
+                "quiroga", "paz", "ibanez", "miranda", "cardenas", "salazar", "espinoza", "valdez"
+            ]
+            fn = random.choice(first_names)
+            ln = random.choice(last_names)
+            num = random.randint(100, 99999)
+            style = random.choice([
+                f"{fn}.{ln}{num}",
+                f"{fn}{ln}{num}",
+                f"{fn}_{ln}{random.randint(10, 9999)}",
+                f"{fn[0]}.{ln}{num}",
+            ])
+            return f"{style}@{clean_dom}"
+        return f"{clean_pref}{random.randint(10000, 999999)}@{clean_dom}"
+
     def manual_type_email(self):
         serial = self.account_device_combo.get()
         if not serial or serial == "No hay celulares":
@@ -171,8 +207,7 @@ class GestorCuentas(ctk.CTkToplevel):
         import random
         prefix = self.acc_email_prefix_entry.get().strip()
         domain = self.acc_email_domain_entry.get().strip()
-        rnd_num = random.randint(100000, 999999)
-        email = f"{prefix}{rnd_num}@{domain}"
+        email = self._build_random_email(prefix, domain)
         
         self.acc_log(f"Escribiendo correo manual: {email} en {serial}...")
         self.adb.run_command(["shell", "input", "text", email], serial)
@@ -257,8 +292,7 @@ class GestorCuentas(ctk.CTkToplevel):
             prefix = self.acc_email_prefix_entry.get().strip()
             domain = self.acc_email_domain_entry.get().strip()
             pwd = self.acc_password_entry.get().strip()
-            rnd_num = random.randint(100000, 999999)
-            email = f"{prefix}{rnd_num}@{domain}"
+            email = self._build_random_email(prefix, domain)
             
             self.acc_log(f"🚀 Iniciando Registro en Chrome para {serial}", "success")
             self.acc_log(f"Correo: {email}")
@@ -1063,8 +1097,7 @@ class GestorCuentas(ctk.CTkToplevel):
                     break
                     
                 self.acc_log(f"Intento {attempt}/{max_retries} para {serial}")
-                rnd_num = random.randint(10000, 99999)
-                email = f"{prefix}{rnd_num}@{domain}"
+                email = self._build_random_email(prefix, domain)
                 self.adb.run_command(["shell", "am", "force-stop", "com.spotify.music"], serial)
                 time.sleep(2)
                 
